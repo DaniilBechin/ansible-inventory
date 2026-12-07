@@ -1,0 +1,42 @@
+---
+- name: Configure custom website
+  hosts: webservers
+  become: true
+  
+  vars:
+    app_name: "MyAwesomeSite"
+    root_dir: "/var/www/myawesomeapp"
+    nginx_port: 8080
+
+  tasks:
+    - name: Create website directory
+      ansible.builtin.file:
+        path: "{{ root_dir }}"
+        state: directory
+        mode: '0755'
+
+    - name: Generate index.html from template
+      ansible.builtin.template:
+        src: templates/index.html.j2
+        dest: "{{ root_dir }}/index.html"
+        mode: '0644'
+
+    - name: Generate Nginx config from template
+      ansible.builtin.template:
+        src: templates/nginx.conf.j2
+        dest: "/etc/nginx/sites-available/{{ app_name }}.conf"
+        mode: '0644'
+      notify: Reload Nginx
+
+    - name: Enable site (create symlink)
+      ansible.builtin.file:
+        src: "/etc/nginx/sites-available/{{ app_name }}.conf"
+        dest: "/etc/nginx/sites-enabled/{{ app_name }}.conf"
+        state: link
+      notify: Reload Nginx
+
+  handlers:
+    - name: Reload Nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
