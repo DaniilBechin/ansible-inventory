@@ -1,0 +1,67 @@
+---
+- name: Подготовка сервера
+  hosts: webservers
+  become: yes
+
+  vars:
+    common_packages:
+      - curl
+      - git
+      - zip
+      - unzip
+      - nodejs
+      - npm
+    app_structure:
+      - { path: "/var/www/weather-app/src", mode: "0755" }
+      - { path: "/var/www/weather-app/logs", mode: "0777" }
+      - { path: "/var/www/weather-app/static", mode: "0755" }
+
+  tasks:
+    # --- БЛОК ДЛЯ REDHAT (CentOS) ---
+    - name: "Блок Настройки для семейства RedHat - CentOS"
+      block:
+        - name: "Установка Пакетов для CentOS"
+          yum:
+            name: "{{ common_packages + ['epel-release'] }}"
+            state: present
+            update_cache: yes
+      when: ansible_os_family == "RedHat"
+
+    # --- БЛОК ДЛЯ DEBIAN (Ubuntu) ---
+    - name: "Блок Настройки для семейства Debian - Ubuntu"
+      block:
+        - name: "Установка Пакетов для Ubuntu"
+          apt:
+            name: "{{ common_packages }}"
+            state: present
+            update_cache: yes
+            cache_valid_time: 3600
+      when: ansible_os_family == "Debian"
+
+    # --- ОБЩИЙ БЛОК ДЛЯ ВСЕХ СЕРВЕРОВ ---
+    - name: "Создание служебных директорий"
+      file:
+        path: "{{ item.path }}"
+        state: directory
+        mode: "{{ item.mode }}"
+        owner: "{{ ansible_user }}"
+      loop: "{{ app_structure }}"
+
+    # БЛОК Создание шаблонизации
+    - name: "Создание env файла"
+      template:
+        src: env.j2
+        dest: "{{ app_structure[0].path }}/.env"
+        notify: "Refresh ENV"
+
+  # БЛОК Хэндлеры и подписки
+  handlers:
+    - name: "Restart Notification"
+      debug:
+        msg: "Сервис перезапущен на сервере {{ inventory_hostname }}"
+      listen: "Refresh ENV"
+
+    - name: "Reset Cache"
+      debug:
+        msg: "Сброшен кэш для {{ inventory_hostname }}"
+      listen: "Refresh ENV"
